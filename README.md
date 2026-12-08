@@ -2,6 +2,8 @@
 
 Takes a list of US businesses (name, city, state) and outputs a sorted table grouped by state, with a count per state.
 
+**Live demo:** https://tristan28-web.github.io/businesses-by-state/
+
 There are two versions of the same logic:
 
 | File | What it is |
