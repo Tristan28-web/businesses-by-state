@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Businesses by State</title>
+<meta name="claude:search" content="A small tool that takes a list of US businesses (name, city, state) and turns it into a table grouped and sorted by state, with a count for each state. Paste or edit rows on the left and the grouped table, a per-state count bar chart and copy-as-CSV or Markdown buttons update live. Accepts state codes or full state names and flags rows it cannot read.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool, crisp and plain
+   IDEA a pharmacy-style label: boxed rectangles, one green block per state like a dispensing slip
+   PICTURE the grouped table itself, each state a green header band carrying its count, plus a tally strip
+   COLOUR white ground, black ink, emerald #00a86b for state bands, pale pink #ffd6e0 for the input panel
+   TYPE Schibsted Grotesk 800 for headings and counts, 400 for text
+   LAYOUT laptop: input panel left (5/12), result right (7/12); phone: title, result, input */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#04140d);--ink:light-dark(#0b0b0b,#eef5f1);--muted:light-dark(#4a4a4a,#a9bdb3);--green:light-dark(#00a86b,#14c784);--greenink:light-dark(#ffffff,#03140c);--pink:light-dark(#ffd6e0,#3a1a23);--pinkink:light-dark(#2a0d15,#ffe3ea);--line:light-dark(#0b0b0b,#2d4a3d);--soft:light-dark(#f3f3f1,#0b2018);--warn:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{border-bottom:3px solid var(--line);padding-bottom:18px}
+h1{font-size:clamp(32px,4.4vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:800;text-wrap:balance}
+.sub{margin:8px 0 0;color:var(--muted);max-width:62ch}
+.grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:0;border:3px solid var(--line);margin-top:24px}
+.inp{background:var(--pink);color:var(--pinkink);padding:20px;border-right:3px solid var(--line);display:flex;flex-direction:column;gap:12px}
+.out{padding:20px;display:flex;flex-direction:column;gap:16px}
+h2{font-size:20px;line-height:1.2;margin:0;font-weight:800}
+label{font-weight:600}
+textarea{width:100%;min-height:330px;flex:1;font:15px/1.6 ui-monospace,Consolas,monospace;padding:12px;border:2px solid var(--line);border-radius:0;background:var(--bg);color:var(--ink);resize:vertical}
+textarea:focus,button:focus-visible,select:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+.hint{font-size:14px;margin:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select{font:600 15px/1 inherit;font-family:inherit;min-height:44px;padding:0 16px;border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:0;cursor:pointer}
+button:hover{background:var(--soft)}
+button.primary{background:var(--green);color:var(--greenink);border-color:var(--green)}
+button:active{transform:translateY(1px)}
+.warns{margin:0;padding:10px 12px;border:2px solid var(--warn);color:var(--warn);background:var(--bg);font-size:14px;list-style:none}
+.warns:empty{display:none}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:2px solid var(--line)}
+.stat{padding:10px 14px;border-right:2px solid var(--line)}
+.stat:last-child{border-right:0}
+.stat b{display:block;font-size:clamp(28px,3.4vw,40px);line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+.stat span{font-size:14px;color:var(--muted)}
+.tally{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;gap:6px 10px;align-items:center;font-size:14px}
+.tally .bar{height:14px;background:var(--green);min-width:4px;transition:width .35s ease}
+.tally .n{font-weight:800;font-variant-numeric:tabular-nums;text-align:right}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid color-mix(in srgb,var(--line) 25%,transparent)}
+thead th{font-size:14px;border-bottom:2px solid var(--line);color:var(--muted);font-weight:600}
+tr.st td{background:var(--green);color:var(--greenink);font-weight:800;border-bottom:0;padding:9px 10px}
+tr.st .cnt{float:right;font-variant-numeric:tabular-nums}
+td.i{width:2.5em;color:var(--muted);font-variant-numeric:tabular-nums}
+td.city{color:var(--muted)}
+.copied{font-size:14px;color:var(--green);font-weight:600;min-height:1em}
+.empty{padding:28px;border:2px dashed var(--line);text-align:center;color:var(--muted)}
+footer.band{padding-top:0;font-size:14px;color:var(--muted)}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}.inp{border-right:0;border-top:3px solid var(--line);order:2}.out{order:1}textarea{min-height:240px}}
+@media(prefers-reduced-motion:reduce){.tally .bar{transition:none}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <h1>Businesses by state</h1>
+  <p class="sub">Paste business rows as <b>name, city, state</b>. The table groups them by state, sorts them, and counts each state as you type.</p>
+</div></header>
+
+<main class="band" style="padding-top:0"><div class="wrap">
+  <div class="grid">
+    <section class="inp" aria-labelledby="inh">
+      <h2 id="inh">Input</h2>
+      <label for="src">One business per line</label>
+      <textarea id="src" spellcheck="false" aria-describedby="fmt"></textarea>
+      <p class="hint" id="fmt">Comma or tab separated, so you can paste straight from a spreadsheet. States can be codes (TX) or names (Texas). Wrap names that contain commas in "quotes". A header row is optional.</p>
+      <div class="row">
+        <button id="reset" type="button">Load sample</button>
+        <button id="clear" type="button">Clear</button>
+      </div>
+    </section>
+
+    <section class="out" aria-labelledby="outh">
+      <div class="row" style="justify-content:space-between">
+        <h2 id="outh">Grouped by state</h2>
+        <div class="row">
+          <label for="order" style="font-weight:400;font-size:14px">Order states</label>
+          <select id="order">
+            <option value="az">A to Z</option>
+            <option value="count">Most businesses first</option>
+          </select>
+        </div>
+      </div>
+      <ul class="warns" id="warns" aria-live="polite"></ul>
+      <div class="stats" id="stats"></div>
+      <div class="tally" id="tally" aria-label="Count per state"></div>
+      <div class="scroll" id="tablebox"></div>
+      <div class="row">
+        <button class="primary" id="copycsv" type="button">Copy as CSV</button>
+        <button id="copymd" type="button">Copy as Markdown</button>
+        <span class="copied" id="copied" aria-live="polite"></span>
+      </div>
+    </section>
+  </div>
+</div></main>
+<footer class="band"><div class="wrap">Sample rows are real, well-known US businesses chosen for illustration. Nothing you type leaves this page.</div></footer>
+
+<script>
+{
+const STATES={AL:"Alabama",AK:"Alaska",AZ:"Arizona",AR:"Arkansas",CA:"California",CO:"Colorado",CT:"Connecticut",DE:"Delaware",DC:"District of Columbia",FL:"Florida",GA:"Georgia",HI:"Hawaii",ID:"Idaho",IL:"Illinois",IN:"Indiana",IA:"Iowa",KS:"Kansas",KY:"Kentucky",LA:"Louisiana",ME:"Maine",MD:"Maryland",MA:"Massachusetts",MI:"Michigan",MN:"Minnesota",MS:"Mississippi",MO:"Missouri",MT:"Montana",NE:"Nebraska",NV:"Nevada",NH:"New Hampshire",NJ:"New Jersey",NM:"New Mexico",NY:"New York",NC:"North Carolina",ND:"North Dakota",OH:"Ohio",OK:"Oklahoma",OR:"Oregon",PA:"Pennsylvania",RI:"Rhode Island",SC:"South Carolina",SD:"South Dakota",TN:"Tennessee",TX:"Texas",UT:"Utah",VT:"Vermont",VA:"Virginia",WA:"Washington",WV:"West Virginia",WI:"Wisconsin",WY:"Wyoming"};
+const BYNAME=Object.fromEntries(Object.entries(STATES).map(([c,n])=>[n.toLowerCase(),c]));
+const SAMPLE=`name,city,state
+Blue Bottle Coffee,Oakland,CA
+Hopdoddy Burger Bar,Austin,TX
+Zingerman's Deli,Ann Arbor,MI
+Voodoo Doughnut,Portland,OR
+In-N-Out Burger,Irvine,CA
+Whataburger,San Antonio,TX
+Shake Shack,New York,NY
+Ben & Jerry's,Burlington,VT
+Joe's Stone Crab,Miami Beach,FL
+Tartine Bakery,San Francisco,california`;
+const KEY="bbs-input-v1";
+const $=id=>document.getElementById(id);
+const src=$("src"),order=$("order");
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const cmp=(a,b)=>a.localeCompare(b,"en",{sensitivity:"base"});
+
+// Split one line into fields: tab-separated if it has tabs, else CSV with "quoted" fields.
+function split(line){
+  if(line.includes("\t"))return line.split("\t").map(s=>s.trim());
+  const out=[];let cur="",q=false;
+  for(let i=0;i<line.length;i++){
+    const ch=line[i];
+    if(q){if(ch=='"'&&line[i+1]=='"'){cur+='"';i++}else if(ch=='"')q=false;else cur+=ch}
+    else if(ch=='"')q=true;else if(ch==","){out.push(cur.trim());cur=""}else cur+=ch;
+  }
+  out.push(cur.trim());return out;
+}
+function normState(raw){
+  const s=raw.replace(/\s+/g," ").replace(/^[\s.]+|[\s.]+$/g,"");
+  if(STATES[s.toUpperCase()])return s.toUpperCase();
+  return BYNAME[s.toLowerCase()]||null;
+}
+function parse(text){
+  const rows=[],warns=[];
+  text.split(/\r?\n/).forEach((line,i)=>{
+    if(!line.trim())return;
+    const f=split(line);
+    if(i===0&&f[0]?.toLowerCase()==="name"&&f[2]?.toLowerCase()==="state")return;
+    const n=i+1;
+    if(f.length<3){warns.push(`Line ${n}: needs name, city and state`);return}
+    if(f.length>3){warns.push(`Line ${n}: more than 3 fields; wrap a name containing commas in "quotes"`);return}
+    const [name,city,st]=f,code=normState(st);
+    if(!name||!city){warns.push(`Line ${n}: missing name or city`);return}
+    if(!code){warns.push(`Line ${n}: "${st}" is not a US state`);return}
+    rows.push({name,city,code});
+  });
+  return{rows,warns};
+}
+function group(rows,mode){
+  const m=new Map();
+  for(const r of rows){if(!m.has(r.code))m.set(r.code,[]);m.get(r.code).push(r)}
+  const g=[...m].map(([code,list])=>({code,name:STATES[code],list:list.sort((a,b)=>cmp(a.name,b.name)||cmp(a.city,b.city))}));
+  g.sort(mode==="count"?(a,b)=>b.list.length-a.list.length||cmp(a.name,b.name):(a,b)=>cmp(a.name,b.name));
+  return g;
+}
+const plural=(n,w,p=w+"s")=>`${n} ${n===1?w:p}`;
+let current=[];
+
+function render(){
+  const{rows,warns}=parse(src.value);
+  const g=group(rows,order.value);current=g;
+  $("warns").innerHTML=warns.map(w=>`<li>${esc(w)}</li>`).join("");
+  if(!g.length){
+    $("stats").innerHTML="";$("tally").innerHTML="";
+    $("tablebox").innerHTML=`<div class="empty">No valid rows yet. Paste some businesses on the ${matchMedia("(max-width:760px)").matches?"form below":"left"}, or load the sample.</div>`;
+    return;
+  }
+  const top=Math.max(...g.map(x=>x.list.length));
+  const lead=g.filter(x=>x.list.length===top).map(x=>x.code);
+  const third=lead.length===g.length&&g.length>1?["Even",`every state has ${top}`]
+    :lead.length>2?[top,`most in one state (${lead.length}-way tie)`]
+    :[lead.join(", "),`${lead.length>1?"tied ":""}top with ${plural(top,"business","businesses")}`];
+  $("stats").innerHTML=[[rows.length,rows.length===1?"business":"businesses"],[g.length,g.length===1?"state":"states"],third]
+    .map(([b,s])=>`<div class="stat"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
+  $("tally").innerHTML=g.map(x=>`<span>${esc(x.code)}</span><div class="bar" style="width:${(x.list.length/top*100).toFixed(1)}%"></div><span class="n">${x.list.length}</span>`).join("");
+  let k=0;
+  $("tablebox").innerHTML=`<table><thead><tr><th>#</th><th>Business</th><th>City</th></tr></thead><tbody>`+
+    g.map(x=>`<tr class="st"><td colspan="3">${esc(x.name)} (${esc(x.code)})<span class="cnt">${plural(x.list.length,"business","businesses")}</span></td></tr>`+
+      x.list.map(r=>`<tr><td class="i">${++k}</td><td>${esc(r.name)}</td><td class="city">${esc(r.city)}</td></tr>`).join("")).join("")+
+    `</tbody></table>`;
+}
+const csvCell=s=>/[",\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s;
+function asCSV(){
+  return["state,state_name,state_count,name,city",...current.flatMap(x=>x.list.map(r=>[x.code,x.name,x.list.length,r.name,r.city].map(v=>csvCell(String(v))).join(",")))].join("\n");
+}
+function asMD(){
+  const p=s=>String(s).replace(/\|/g,"\\|");
+  return["| State | Count | Business | City |","|---|---:|---|---|",...current.flatMap(x=>x.list.map((r,i)=>`| ${i?"":p(x.name)+" ("+x.code+")"} | ${i?"":x.list.length} | ${p(r.name)} | ${p(r.city)} |`))].join("\n");
+}
+let tid;
+async function copy(text,what){
+  const el=$("copied");
+  try{await navigator.clipboard.writeText(text);el.textContent=`${what} copied`}
+  catch(e){el.textContent="Copy was blocked; select the table and copy it instead"}
+  clearTimeout(tid);tid=setTimeout(()=>el.textContent="",2500);
+}
+function save(){try{localStorage.setItem(KEY,src.value)}catch(e){}}
+let saved=null;try{saved=localStorage.getItem(KEY)}catch(e){}
+src.value=saved!=null&&saved.trim()?saved:SAMPLE;
+src.addEventListener("input",()=>{render();save()});
+order.addEventListener("change",render);
+$("reset").addEventListener("click",()=>{src.value=SAMPLE;save();render()});
+$("clear").addEventListener("click",()=>{src.value="";save();render();src.focus()});
+$("copycsv").addEventListener("click",()=>copy(asCSV(),"CSV"));
+$("copymd").addEventListener("click",()=>copy(asMD(),"Markdown"));
+render();
+}
+</script>
+</body>
+</html>
